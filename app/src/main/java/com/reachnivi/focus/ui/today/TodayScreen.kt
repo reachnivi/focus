@@ -224,6 +224,15 @@ private fun DayRingCard(state: TodayUiState) {
                     if ((change ?: 0) <= 0) Icons.AutoMirrored.Rounded.TrendingDown else Icons.AutoMirrored.Rounded.TrendingUp,
                 )
             }
+            val skipped by LocalAppContainer.current.shortFormStats.today.collectAsStateWithLifecycle()
+            if (skipped > 0) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "Skipped $skipped Shorts/Reels today",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             if (state.pausesToday > 0) {
                 Spacer(Modifier.height(14.dp))
                 Text(

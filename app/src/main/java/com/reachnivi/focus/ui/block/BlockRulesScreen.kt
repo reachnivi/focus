@@ -53,6 +53,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reachnivi.focus.core.BlockMode
 import com.reachnivi.focus.core.Format
 import com.reachnivi.focus.core.ScheduleRule
+import com.reachnivi.focus.core.ShortFormFeed
+import com.reachnivi.focus.core.ShortFormMode
+import kotlinx.coroutines.launch
 import com.reachnivi.focus.core.BlockerStatus
 import com.reachnivi.focus.ui.components.blockerStatusHelp
 import com.reachnivi.focus.ui.components.rememberBlockerStatus
@@ -135,6 +138,7 @@ fun BlockRulesScreen(onPickApps: () -> Unit, onPickPauseApps: () -> Unit, onPick
         }
         item { AppsCard(state.apps, state.locked, onPickApps, onRemove = { vm.setAppBlocked(it, false) }) }
         item { PauseCard(state.pausedApps, onPickPauseApps, onRemove = { vm.setAppPaused(it, false) }) }
+        item { ShortFormCard(locked = state.locked) }
         item { WebsitesCard(state.domains, state.locked, vm) }
         item { LimitsCard(state, onPickLimitApp, onRemove = vm::removeLimit) }
         item { Spacer(Modifier.height(8.dp)) }
@@ -239,6 +243,68 @@ private fun AppsCard(apps: List<String>, locked: Boolean, onAdd: () -> Unit, onR
                 Text(catalog.label(pkg), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 RemoveButton(enabled = !locked) { onRemove(pkg) }
             }
+        }
+    }
+}
+
+/** Switch off just the short-video feed inside YouTube and Instagram; the rest of the app keeps working. */
+@Composable
+private fun ShortFormCard(locked: Boolean) {
+    val container = LocalAppContainer.current
+    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val sf = settings?.shortForm ?: return
+    val installed = ShortFormFeed.entries.filter { container.catalog.isInstalled(it.pkg) }
+    FocusCard {
+        SectionHeader("Short-video feeds", subtitle = "Keep the app, lose the endless scroll")
+        if (installed.isEmpty()) {
+            EmptyHint(Icons.Rounded.Apps, "YouTube and Instagram aren't installed", "Their Shorts and Reels switches appear here when they are.")
+        }
+        installed.forEach { feed ->
+            val on = feed in sf.enabled
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(feed.pkg, size = 36.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("${feed.appName} ${feed.feedName}", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Bounces you back when ${feed.feedName} open; the rest of ${feed.appName} still works",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = on,
+                    // During strict focus, feeds can be switched off but not back on.
+                    enabled = !(locked && on),
+                    onCheckedChange = { v -> scope.launch { container.settings.setShortFeed(feed, v) } },
+                )
+            }
+        }
+        if (installed.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text("When", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            listOf(
+                ShortFormMode.ALWAYS to "Always",
+                ShortFormMode.WITH_BLOCK_LIST to "Only when my block list is active",
+            ).forEach { (mode, label) ->
+                Row(
+                    Modifier.fillMaxWidth().clickable(enabled = !locked) { scope.launch { container.settings.setShortMode(mode) } },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = sf.mode == mode,
+                        onClick = { scope.launch { container.settings.setShortMode(mode) } },
+                        enabled = !locked,
+                    )
+                    Text(label, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Text(
+                "YouTube and Instagram update their apps often. If a Short or Reel slips through, let us know.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

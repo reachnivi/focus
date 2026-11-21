@@ -63,7 +63,13 @@ Focus's niche is **"earn it in real life"**: real-world actions (calling people 
    - ✅ 3e Phone stack: a group session with friends nearby; first to unlock buys the coffee
    - ✅ 3f QR/NFC unlock and friend-code lock
    - ✅ 3g Focus garden: XP from every challenge grows a garden
-4. **Stage 4: Competitive essentials.** Reels/Shorts blocking, hardened strict mode, notification muting, presets and Wi-Fi triggers, open-count limits, keyword/VPN filtering
+4. **Stage 4: Competitive essentials**
+   - ✅ 4a Reels/Shorts blocking: switch off YouTube Shorts and Instagram Reels, keep the rest of the app
+   - 4b Hardened strict mode: uninstall protection, guarded Accessibility and App info pages
+   - 4c Notification muting for blocked apps, with a digest afterwards
+   - 4d Presets (Work, Study, Sleep) with Wi-Fi and calendar triggers
+   - 4e Open-count limits ("10 Instagram opens a day") and category limits
+   - 4f Keyword and VPN-based website filtering
 5. **Stage 5: Social and AI.** Backend and accounts, friend leagues, accountability partner, AI coach and insights (Claude, server-side), AI conversation starters
 6. **Stage 6: Launch on Android in the US, UK, Canada and Australia.** Pricing in USD/GBP (Free, Pro, Pro + AI, Teams/Campus), onboarding, Play declarations, privacy policy, release signing, store listing, launch campaign
 7. **Stage 7: iOS app.** SwiftUI with Apple's Screen Time APIs (FamilyControls, ManagedSettings, DeviceActivity); about 87% of US teens use iPhones, so this unlocks the US Gen Z market

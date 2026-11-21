@@ -18,6 +18,9 @@ import com.reachnivi.focus.core.Connections
 import com.reachnivi.focus.data.ChallengeStore
 import com.reachnivi.focus.core.DomainMatcher
 import com.reachnivi.focus.core.PolicySnapshot
+import com.reachnivi.focus.core.ShortFormDetector
+import com.reachnivi.focus.core.ShortFormRules
+import com.reachnivi.focus.core.ShortFormSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,6 +50,9 @@ class FocusAccessibilityService : AccessibilityService() {
     private var lastShownAt = 0L
 
     private var stepListener: SensorEventListener? = null
+    @Volatile private var shortForm = ShortFormSettings()
+    private var shortJob: Job? = null
+    private val lastShortBounce = HashMap<String, Long>()
 
     private var usageCache: Map<String, Long> = emptyMap()
     private var usageCacheAt = 0L
@@ -58,6 +64,7 @@ class FocusAccessibilityService : AccessibilityService() {
         isConnected = true
         c.healthNotifier.cancel()
         imePackages = loadImePackages()
+        scope.launch { c.settings.settings.collect { shortForm = it.shortForm } }
         scope.launch {
             c.policy.snapshot.collect {
                 policy = it
@@ -97,9 +104,11 @@ class FocusAccessibilityService : AccessibilityService() {
                 if (pkg in c.catalog.protectedPackages) return
                 scope.launch { checkApp(pkg) }
                 if (BrowserUrlReader.isBrowser(pkg)) scheduleBrowserCheck(pkg, delayMs = 250)
+                if (ShortFormDetector.feedFor(pkg) != null) scheduleShortCheck(pkg, delayMs = 150)
             }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 if (pkg == foreground && BrowserUrlReader.isBrowser(pkg)) scheduleBrowserCheck(pkg, delayMs = 400)
+                if (pkg == foreground && ShortFormDetector.feedFor(pkg) != null) scheduleShortCheck(pkg, delayMs = 300)
             }
         }
     }
@@ -137,6 +146,51 @@ class FocusAccessibilityService : AccessibilityService() {
         if (sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL, 5 * 60 * 1_000_000)) {
             stepListener = listener
         }
+    }
+
+    /** Reels/Shorts: debounced, because these apps fire content changes constantly while scrolling. */
+    private fun scheduleShortCheck(pkg: String, delayMs: Long) {
+        val feed = ShortFormDetector.feedFor(pkg) ?: return
+        if (feed !in shortForm.enabled || shortJob?.isActive == true) return
+        shortJob = scope.launch {
+            delay(delayMs)
+            checkShortForm(pkg)
+        }
+    }
+
+    private fun checkShortForm(pkg: String) {
+        val c = container ?: return
+        if (foreground != pkg || TemporaryPasses.isActive(TemporaryPasses.appKey(pkg))) return
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != pkg) return
+        val ids = ArrayList<String>()
+        val selected = ArrayList<String>()
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 400) {
+            val node = queue.removeFirst()
+            visited++
+            if (!node.isVisibleToUser) continue
+            node.viewIdResourceName?.let(ids::add)
+            if (node.isSelected) {
+                node.text?.toString()?.let(selected::add)
+                node.contentDescription?.toString()?.let(selected::add)
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+        }
+        val feed = ShortFormDetector.detect(pkg, ids, selected) ?: return
+        if (!ShortFormRules.shouldBlock(feed, shortForm, policy, System.currentTimeMillis(), ZoneId.systemDefault())) return
+        val now = SystemClock.uptimeMillis()
+        if (now - (lastShortBounce[pkg] ?: 0L) < 1_500) return
+        lastShortBounce[pkg] = now
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        c.shortFormStats.increment()
+        android.widget.Toast.makeText(
+            this,
+            "${feed.feedName} are off. The rest of ${feed.appName} is all yours.",
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
     }
 
     private fun sampleCall() {

@@ -13,6 +13,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.reachnivi.focus.core.ActiveSession
 import com.reachnivi.focus.core.BlockMode
 import com.reachnivi.focus.core.ScheduleRule
+import com.reachnivi.focus.core.ShortFormFeed
+import com.reachnivi.focus.core.ShortFormMode
+import com.reachnivi.focus.core.ShortFormSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -40,6 +43,7 @@ data class AppSettings(
     val windDownMinutes: Int = 30,
     val dndSetByUs: Boolean = false,
     val windDownNotifiedOn: String? = null,
+    val shortForm: ShortFormSettings = ShortFormSettings(),
 ) {
     val bedtime: ScheduleRule?
         get() = if (!bedtimeEnabled) {
@@ -76,6 +80,8 @@ class SettingsRepository(private val context: Context) {
         val WIND_DOWN_MINUTES = intPreferencesKey("wind_down_minutes")
         val DND_SET_BY_US = booleanPreferencesKey("dnd_set_by_us")
         val WIND_DOWN_NOTIFIED_ON = stringPreferencesKey("wind_down_notified_on")
+        val SHORT_FEEDS = stringPreferencesKey("short_feeds")
+        val SHORT_MODE = stringPreferencesKey("short_mode")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data
@@ -98,6 +104,11 @@ class SettingsRepository(private val context: Context) {
                 windDownMinutes = p[Keys.WIND_DOWN_MINUTES] ?: 30,
                 dndSetByUs = p[Keys.DND_SET_BY_US] ?: false,
                 windDownNotifiedOn = p[Keys.WIND_DOWN_NOTIFIED_ON],
+                shortForm = ShortFormSettings(
+                    enabled = p[Keys.SHORT_FEEDS]?.split(',')
+                        ?.mapNotNull { name -> ShortFormFeed.entries.firstOrNull { it.name == name } }?.toSet() ?: emptySet(),
+                    mode = p[Keys.SHORT_MODE]?.let { m -> ShortFormMode.entries.firstOrNull { it.name == m } } ?: ShortFormMode.ALWAYS,
+                ),
                 session = p[Keys.SESSION_END]?.let { end ->
                     ActiveSession(
                         id = p[Keys.SESSION_ID] ?: 0L,
@@ -151,6 +162,17 @@ class SettingsRepository(private val context: Context) {
             it[Keys.BEDTIME_DND] = dnd
             it[Keys.WIND_DOWN_MINUTES] = windDownMinutes
         }
+    }
+
+    suspend fun setShortFeed(feed: ShortFormFeed, on: Boolean) {
+        context.dataStore.edit { p ->
+            val current = p[Keys.SHORT_FEEDS]?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+            p[Keys.SHORT_FEEDS] = (if (on) current + feed.name else current - feed.name).joinToString(",")
+        }
+    }
+
+    suspend fun setShortMode(mode: ShortFormMode) {
+        context.dataStore.edit { it[Keys.SHORT_MODE] = mode.name }
     }
 
     suspend fun setDndSetByUs(value: Boolean) {
